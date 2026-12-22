@@ -49,3 +49,5 @@ instead of claiming they're tested.
 - Gradients color letter by letter, or two letters at a time above 25 characters. That splits emoji, which then show as
   placeholder symbols. The preview does the same.
 - Moving gradients take a step every 75 ms. Loops are 64 steps, except Bisexual with 40.
+- The Pride, Transgender, Lesbian, Bisexual, Non-binary and black presets go through their colors and back in one loop. A
+  preset that only goes through once looks slower and smoother than the real one, even at the same step time.

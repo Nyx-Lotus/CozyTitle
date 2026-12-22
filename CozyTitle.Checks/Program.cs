@@ -70,6 +70,10 @@ Check("26 letters are colored in pairs", Gradients.Pieces(Two(new string('a', 26
 Check("an odd length keeps its last letter", Joined(Gradients.Pieces(Two(new string('a', 27), TitleAnimation.Static), 0)).Length == 27);
 Check("every preset and animation gives back the whole text", Enumerable.Range(-1, 17).All(g => Enum.GetValues<TitleAnimation>().All(a =>
     new[] { 0L, 74, 75, 4799, 4800, 86_400_000 }.All(ms => Joined(Gradients.Pieces(Two("The Cozy One", a) with { Gradient = g }, ms)) == "The Cozy One"))));
+Rgb? PresetAt(int preset, float around) => Gradients.Sample(plain with { Gradient = preset }, around);
+Check("flag presets go there and back", new[] { 0, 1, 2, 15 }.All(g => Enumerable.Range(1, 31).All(i => Near(PresetAt(g, i / 64f), PresetAt(g, 1 - i / 64f)))));
+Check("color-and-black presets are bright once and black in the middle", Enumerable.Range(4, 7).All(g =>
+    PresetAt(g, 0) is { } c && Math.Max(c.R, Math.Max(c.G, c.B)) == 1f && Near(PresetAt(g, 0.5f), new Rgb(0, 0, 0))));
 Check("every preset color is a real color", Enumerable.Range(0, 16).All(g => Enumerable.Range(0, 64).All(i =>
     Valid(plain with { Color = Gradients.Sample(plain with { Gradient = g }, i / 64f) }))));
 

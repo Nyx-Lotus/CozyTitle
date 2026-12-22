@@ -30,25 +30,40 @@ public static class Gradients
     /// <summary>In Honorific's order, because a preset is sent as its place in this list. The colors are our own approximations.</summary>
     public static IReadOnlyList<GradientPreset> Presets { get; } =
     [
-        Preset("Pride Rainbow", 0xE40303, 0xFF8C00, 0xFFED00, 0x008026, 0x004DFF, 0x750787),
-        Preset("Transgender", 0x5BCEFA, 0xF5A9B8, 0xFFFFFF, 0xF5A9B8),
-        Preset("Lesbian", 0xD52D00, 0xEF7627, 0xFF9A56, 0xFFFFFF, 0xD162A4, 0xB55690, 0xA30262),
+        ThereAndBack("Pride Rainbow", 0xE40303, 0xFF8C00, 0xFFED00, 0x008026, 0x004DFF, 0x750787),
+        ThereAndBack("Transgender", 0x5BCEFA, 0xF5A9B8, 0xFFFFFF, 0xF5A9B8, 0x5BCEFA),
+        ThereAndBack("Lesbian", 0xD52D00, 0xEF7627, 0xFF9A56, 0xFFFFFF, 0xD162A4, 0xB55690, 0xA30262),
         Preset("Bisexual", 0xD60270, 0xD60270, 0x9B4F96, 0x0038A8, 0x0038A8, 0x9B4F96) with { Steps = 40 },
-        Preset("Black & White", 0xFFFFFF, 0x000000, 0x000000),
-        Preset("Black & Red", 0xFF0000, 0x000000, 0x000000),
-        Preset("Black & Blue", 0x0000FF, 0x000000, 0x000000),
-        Preset("Black & Yellow", 0xFFFF00, 0x000000, 0x000000),
-        Preset("Black & Green", 0x00FF00, 0x000000, 0x000000),
-        Preset("Black & Pink", 0xFF00FF, 0x000000, 0x000000),
-        Preset("Black & Cyan", 0x00FFFF, 0x000000, 0x000000),
-        Preset("Cherry Blossom", 0xFFD1F0, 0xF78FD0, 0xE0609F, 0xF78FD0),
+        Preset("Black & White", 0xFFFFFF, 0x000000),
+        FadeToBlack("Black & Red", 0xFF0000),
+        FadeToBlack("Black & Blue", 0x0000FF),
+        FadeToBlack("Black & Yellow", 0xFFFF00),
+        FadeToBlack("Black & Green", 0x00FF00),
+        FadeToBlack("Black & Pink", 0xFF00FF),
+        FadeToBlack("Black & Cyan", 0x00FFFF),
+        Preset("Cherry Blossom", 0xFFD1F0, 0xF56CC8, 0xC23B7E, 0xF78FB0, 0xFFE0E4, 0xF07FD8),
         Preset("Golden", 0xFF9200, 0xFFC84A, 0xFFF0A0, 0xFFC84A),
         Preset("Pastel Rainbow", 0xFFBCBC, 0xFFEBBC, 0xE4FFBC, 0xBCFFD6, 0xBCE8FF, 0xCDBCFF, 0xFFBCF2),
         Preset("Dark Rainbow", 0x320000, 0x322600, 0x173200, 0x003215, 0x002232, 0x100032, 0x32002A),
-        Preset("Non-binary", 0xFCF434, 0xFFFFFF, 0x9C59D1, 0x000000),
+        Preset("Non-binary", 0xFCF434, 0xFFFFFF, 0x9C59D1, 0x000000, 0x000000, 0x9C59D1, 0xFFFFFF),
     ];
 
     private static GradientPreset Preset(string name, params int[] stops) => new(name, stops.Select(Rgb.Hex).ToArray());
+
+    /// <summary>
+    /// Goes through the colors and then back again in one loop (red, orange, yellow, orange, back to red), like Honorific's
+    /// flags do. That's twice the color changes in the same time as going through once.
+    /// </summary>
+    private static GradientPreset ThereAndBack(string name, params int[] stops) => Preset(name, [.. stops, .. stops[1..^1].Reverse()]);
+
+    /// <summary>Fades a color to black and back, staying black for a fifth of the loop.</summary>
+    private static GradientPreset FadeToBlack(string name, int color)
+    {
+        var bright = Rgb.Hex(color);
+        var black = new Rgb(0, 0, 0);
+        var half = bright.Toward(black, 0.5f);
+        return new(name, [bright, half, black, black, half]);
+    }
 
     /// <summary>The title cut into pieces that each have one glow, as it looks this many milliseconds into the animation.</summary>
     public static IReadOnlyList<TitlePiece> Pieces(TitleDesign title, long elapsedMs)
