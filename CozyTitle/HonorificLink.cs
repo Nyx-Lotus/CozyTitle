@@ -21,6 +21,7 @@ public sealed class HonorificLink : IDisposable
     private readonly ICallGateSubscriber<int, string, object> setTitle;
     private readonly ICallGateSubscriber<int, object> clearTitle;
     private readonly ICallGateSubscriber<string> getLocalTitle;
+    private readonly ICallGateSubscriber<object> ready, disposing;
     private long nextCheck;
 
     public HonorificLink()
@@ -30,6 +31,20 @@ public sealed class HonorificLink : IDisposable
         setTitle = pi.GetIpcSubscriber<int, string, object>("Honorific.SetCharacterTitle");
         clearTitle = pi.GetIpcSubscriber<int, object>("Honorific.ClearCharacterTitle");
         getLocalTitle = pi.GetIpcSubscriber<string>("Honorific.GetLocalCharacterTitle");
+        ready = pi.GetIpcSubscriber<object>("Honorific.Ready");
+        disposing = pi.GetIpcSubscriber<object>("Honorific.Disposing");
+        ready.Subscribe(OnRestarted);
+        disposing.Subscribe(OnRestarted);
+    }
+
+    /// <summary>Honorific started or stopped. Either way, the title we gave it is gone.</summary>
+    public event Action? Restarted;
+
+    private void OnRestarted()
+    {
+        Applied = null;
+        nextCheck = 0;
+        Restarted?.Invoke();
     }
 
     /// <summary>The title we last put on this character, or null.</summary>
@@ -73,19 +88,43 @@ public sealed class HonorificLink : IDisposable
     /// </summary>
     public void Clear()
     {
-        if (Applied is not { } ours) return;
-        Applied = null;
+        if (Applied is not { } ours || Plugin.Objects.LocalPlayer == null) return;
         try
         {
-            if (Plugin.Objects.LocalPlayer != null && IsShowing(ours)) clearTitle.InvokeAction(Me);
+            if (IsShowing(ours)) clearTitle.InvokeAction(Me);
         }
         catch (Exception ex) { Plugin.Log.Debug(ex, "Clearing the title failed (Honorific may be unloaded, which clears it too)"); }
+        Applied = null;
     }
 
-    private bool IsShowing(TitleDesign title) =>
-        JsonConvert.DeserializeObject<HonorificTitle>(getLocalTitle.InvokeFunc()) is { } now && now.Matches(HonorificTitle.From(title));
+    /// <summary>The character logged out, which makes Honorific drop the title by itself. The next character starts without one.</summary>
+    public void LoggedOut() => Applied = null;
 
-    public void Dispose() => Clear();
+    /// <summary>
+    /// Whether Honorific is showing exactly this title on your character. If so, it counts as ours from then on, even if we
+    /// lost track of having set it. Otherwise nothing would take it off later.
+    /// </summary>
+    public bool IsShowing(TitleDesign title)
+    {
+        try
+        {
+            if (JsonConvert.DeserializeObject<HonorificTitle>(getLocalTitle.InvokeFunc()) is not { } now || !now.Matches(HonorificTitle.From(title))) return false;
+            Applied = title;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, "Asking Honorific for the current title failed");
+            return false;
+        }
+    }
+
+    public void Dispose()
+    {
+        ready.Unsubscribe(OnRestarted);
+        disposing.Unsubscribe(OnRestarted);
+        Clear();
+    }
 
     /// <summary>A title in Honorific's own format. It finds the values by name, so these names have to match its names exactly.</summary>
     private sealed class HonorificTitle

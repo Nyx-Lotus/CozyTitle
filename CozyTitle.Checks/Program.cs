@@ -14,12 +14,17 @@ var groups = new (string Name, Func<Report, Task> Run)[]
     ("Limits", ServerChecks.LimitsHold),
     ("Deleting, expiry and backups", ServerChecks.Upkeep),
     ("Many at once", ServerChecks.ManyAtOnce),
+    ("The plugin connecting", ClientChecks.Connecting),
+    ("The plugin asking and answering", ClientChecks.Friendship),
+    ("The plugin sending", ClientChecks.Sending),
+    ("The plugin receiving", ClientChecks.Receiving),
+    ("Keeping a title on", ClientChecks.Keeping),
 };
 var reports = await Task.WhenAll(groups.Select(g => Task.Run(async () =>
 {
     var report = new Report();
     try { await g.Run(report); }
-    catch (Exception ex) { report.Check($"{g.Name} stopped early: {ex.GetType().Name}: {ex.Message} {ex.StackTrace?.Split('\n').LastOrDefault(l => l.Contains("ServerChecks."))?.Trim()}", false); }
+    catch (Exception ex) { report.Check($"{g.Name} stopped early: {ex.GetType().Name}: {ex.Message} {ex.StackTrace?.Split('\n').LastOrDefault(l => l.Contains("Checks."))?.Trim()}", false); }
     return (g.Name, Report: report);
 })));
 foreach (var (name, report) in reports) Console.WriteLine($"\n{name}\n{report.Text}");

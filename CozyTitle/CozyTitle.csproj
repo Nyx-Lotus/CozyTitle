@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../CozyTitle.Core/CozyTitle.Core.csproj" />
+    <ProjectReference Include="../CozyTitle.Client/CozyTitle.Client.csproj" />
   </ItemGroup>
 </Project>
