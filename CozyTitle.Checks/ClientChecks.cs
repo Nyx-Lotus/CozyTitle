@@ -145,7 +145,7 @@ static class ClientChecks
         using var rose = new Desk(server, "Rose Petal");
         t.Check("logging in connects by itself", await Online(rose));
         t.Check("it registers, claims the character, then listens", rose.Line.Calls.Take(2).SequenceEqual(["POST /v1/register", "POST /v1/character"]) && rose.Line.Calls.ElementAt(2).StartsWith("GET /v1/state/"));
-        t.Check("the key is saved", InstallKey.IsValid(rose.Saved.Key ?? "") && rose.Saved is { Registered: true, Disconnected: false });
+        t.Check("the key is saved", InstallKey.IsValid(rose.Saved.Key ?? "") && rose.Saved is { Registered: true });
         t.Check("the key isn't in the log, and printing the saved data doesn't show it", rose.Log.All(l => !l.Contains(rose.Saved.Key!)) && !rose.Saved.ToString().Contains(rose.Saved.Key!));
 
         var key = rose.Saved.Key;
@@ -416,30 +416,13 @@ static class ClientChecks
         lily.Client.SetAccepting(true);
         t.Check("turning it back on brings the title back", lily.Wanted == "New" && await Soon(() => lily.View.State?.Accepting == true));
 
-        // Deleting.
-        lily.Line.Drop();
-        var problem = await lily.Client.DeleteMyData();
-        t.Check("deleting without a connection says it didn't work, and keeps everything", problem != null && !lily.View.Disconnected && lily.Wanted == "New");
-        lily.Line.Restore();
-        await Online(lily);
+        // Starting over after the server has forgotten this install.
         var key = lily.Saved.Key!;
-        lily.Line.LoseAnswersTo = "DELETE /v1/me";
-        lily.Line.LoseHowMany = 1;
-        problem = await lily.Client.DeleteMyData();
-        t.Check("if the answer to deleting gets lost, it doesn't claim it worked", problem != null);
+        server.Store.DeleteEverything(server.Store.FindInstall(key)!.Value);
+        lily.Client.TryAgain();
         await Soon(() => lily.View.Status == ConnectionStatus.Forgotten);
-        problem = await lily.Client.DeleteMyData();
-        t.Check("trying again finishes it", problem == null && server.Store.FindInstall(key) == null);
-        t.Check("then nothing is left here either, and it's disconnected", lily.View.Status == ConnectionStatus.Off && lily.Wanted == null
-            && lily.Saved is { Key: null, Disconnected: true, Characters.IsEmpty: true, Errands.IsEmpty: true });
-        var calls = lily.Line.Calls.Count;
-        await Task.Delay(300);
-        t.Check("and nothing more is sent", lily.Line.Calls.Count == calls);
-        lily.Relaunch();
-        await Task.Delay(300);
-        t.Check("restarting the game doesn't sign them up again", lily.Line.Calls.IsEmpty && lily.View.Disconnected && server.Store.FindInstall(key) == null);
         lily.Client.StartAgain();
-        t.Check("\"Connect again\" does, as a new install", await Online(lily) && lily.Saved.Key is { } fresh && fresh != key && lily.Wanted == null);
+        t.Check("\"Start again\" connects as a new install, without the old title", await Online(lily) && lily.Saved.Key is { } fresh && fresh != key && lily.Wanted == null);
 
         File.WriteAllText(lily.File, "{ half a fi");
         lily.Relaunch(offline: true); // starting over also means the real server's address, which the checks mustn't contact

@@ -22,8 +22,7 @@ public sealed class MainWindow : Window, IDisposable
     private readonly TitlePreview preview = new();
     private readonly TitleEditor editor;
     private long sendTo;
-    private bool showSettings, askingToDelete;
-    private Task<string?>? deletion;
+    private bool showSettings;
     private string? newServer;
 
     public MainWindow(Plugin plugin, RequestList requests) : base("CozyTitle###CozyTitleMain")
@@ -46,7 +45,6 @@ public sealed class MainWindow : Window, IDisposable
     {
         var view = client.View;
         DrawHonorificState();
-        if (view.Disconnected) { DrawDisconnected(view); return; }
         DrawConnection(view);
 
         using var tabs = ImRaii.TabBar("##tabs");
@@ -89,15 +87,6 @@ public sealed class MainWindow : Window, IDisposable
             if (last.Notice.IsProblem) Ui.Warning(last.Notice.Text); else Ui.Text(last.Notice.Text);
             ImGui.Spacing();
         }
-    }
-
-    /// <summary>Only after "Delete my data": the way back in.</summary>
-    private void DrawDisconnected(ClientView view)
-    {
-        Ui.Text("Your data was deleted, and CozyTitle is disconnected.");
-        ImGui.Spacing();
-        if (ImGui.Button("Connect again")) client.StartAgain();
-        DrawDevelopment(view);
     }
 
     // ───────────── My title ─────────────
@@ -257,23 +246,6 @@ public sealed class MainWindow : Window, IDisposable
         ImGui.Spacing();
         DrawAccepting(view);
 
-        Ui.Heading("Your data");
-        Ui.Text("Deleting removes everything the server stores about you, including titles you set for others and everyone's permissions. Your own title comes off, and CozyTitle stays disconnected until you connect again. "
-            + "If someone has blocked you, your character's name stays on their block list.");
-        if (deletion is { IsCompleted: false }) Ui.Note("Deleting...");
-        else if (!askingToDelete)
-        {
-            if (ImGui.Button("Delete my data")) { askingToDelete = true; deletion = null; }
-        }
-        else
-        {
-            Ui.Warning("Delete everything? This can't be undone.");
-            if (ImGui.Button("Yes, delete it")) { askingToDelete = false; deletion = client.DeleteMyData(); }
-            ImGui.SameLine();
-            if (ImGui.Button("Cancel")) askingToDelete = false;
-        }
-        if (deletion is { IsCompletedSuccessfully: true, Result: { } problem }) Ui.Warning(problem);
-        if (deletion is { IsFaulted: true }) Ui.Warning("Something went wrong, so your data may still be there. Try again.");
         DrawDevelopment(view);
     }
 

@@ -5,8 +5,6 @@ namespace CozyTitle.Client;
 
 public enum ConnectionStatus
 {
-    /// <summary>The user deleted their data and hasn't connected again.</summary>
-    Off,
     /// <summary>Nobody is logged in to the game.</summary>
     NoCharacter,
     Connecting,
@@ -19,7 +17,6 @@ public enum ConnectionStatus
     Forgotten,
     /// <summary>Something that trying again by itself won't fix.</summary>
     Stopped,
-    Deleting,
 }
 
 /// <summary>How the last title sent to a character went.</summary>
@@ -34,8 +31,6 @@ public sealed record ClientView(ConnectionStatus Status, string? Trouble, Player
     WornTitle? Title, StateResponse? State, ImmutableList<Errand> Errands, ImmutableDictionary<long, SendResult> Sends)
 {
     private static readonly TimeSpan DeliveryTakes = TimeSpan.FromSeconds(8);
-
-    public bool Disconnected => Status == ConnectionStatus.Off;
 
     /// <summary>The title that should be on now, if any.</summary>
     public WantedTitle? Wanted => Accepting && Title is { } t ? new WantedTitle(t.Sent.Revision, t.Sent.Title) : null;
@@ -59,7 +54,6 @@ public sealed record ClientView(ConnectionStatus Status, string? Trouble, Player
         ConnectionStatus.Forgotten => "The server no longer knows this install. That happens after 90 days unused. "
             + "\"Start again\" sets it up as new: your title comes off, and friends have to ask you again.",
         ConnectionStatus.Stopped => Trouble,
-        ConnectionStatus.Deleting => "Deleting your data...",
         _ => null,
     };
 

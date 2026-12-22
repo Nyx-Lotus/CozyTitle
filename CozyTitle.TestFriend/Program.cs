@@ -13,7 +13,7 @@ Console.WriteLine(PretendPlayer.Help);
 while (Console.ReadLine() is { } line)
 {
     if (line.Trim() is "quit" or "exit") break;
-    try { await friend.Do(line.Trim()); }
+    try { friend.Do(line.Trim()); }
     catch (Exception ex) { Console.WriteLine($"  That didn't work: {ex.Message}"); }
 }
 
@@ -61,7 +61,6 @@ namespace CozyTitle.TestFriend
             var file = Path.Combine("data", "test-friend", $"{who.Name} {who.World}.json");
             client = new TitleClient(new SavedFile(file));
             client.UseServer(server);
-            if (client.View.Disconnected) client.StartAgain(); // after "delete"
             client.SetCharacter(me);
             online = true;
             Console.WriteLine($"  You're {me.Name}, world {me.World}.");
@@ -121,7 +120,7 @@ namespace CozyTitle.TestFriend
 
         private static FriendCharacter? Target(ClientView view) => view.State?.Friends.SelectMany(f => f.Characters).LastOrDefault();
 
-        public async Task Do(string line)
+        public void Do(string line)
         {
             var space = line.IndexOf(' ');
             var (command, rest) = space < 0 ? (line, "") : (line[..space], line[(space + 1)..].Trim());
@@ -154,7 +153,6 @@ namespace CozyTitle.TestFriend
                 case "online": online = true; client.SetCharacter(me); return;
                 case "off": client.SetAccepting(false); return;
                 case "on": client.SetAccepting(true); return;
-                case "delete": Console.WriteLine($"  {await client.DeleteMyData() ?? "Deleted. Use \"be\" to start again."}"); return;
                 case "status": Status(view); return;
                 default: Console.WriteLine("  Unknown command. Type help for the list."); return;
             }

@@ -56,9 +56,8 @@ instead of claiming they're tested.
 
 ## How the plugin's connection works
 
-- It connects by itself when a character logs in. There is no first-run or data notice in the plugin, on purpose: what's stored is
-  explained in the README. The key is saved before the server hears it.
-- After "Delete my data" it stays disconnected (`SavedData.Disconnected`), or the next login would sign the user up again.
+- It connects by itself when a character logs in. There is no first-run screen, data notice or "Delete my data" in the plugin,
+  on purpose: what's stored is explained in the README. The server can still delete an install (`DELETE /v1/me`). The key is saved before the server hears it.
 - **Listening:** one held-open question for the state, asked again forever. The server's answer replaces everything we knew,
   except what it hasn't heard from us yet.
 - **Errands:** everything the user does goes in a line in the saved file, and leaves it only once the server has answered. So

@@ -21,7 +21,7 @@ public sealed class AskMenu : IDisposable
 
     private void OnMenuOpened(IMenuOpenedArgs args)
     {
-        if (client.View.Disconnected || args.Target is not MenuTargetDefault target) return;
+        if (args.Target is not MenuTargetDefault target) return;
         // Pets, shopkeepers and furniture have this menu too.
         if (target.TargetObject is not (null or IPlayerCharacter)) return;
         if (OtherPlayer(target.TargetName, target.TargetHomeWorld.RowId) is not { } who) return;

@@ -40,7 +40,6 @@ public sealed class TitleClient : IDisposable
     private readonly TimeProvider clock;
     private readonly Action<string> log;
     private readonly ConcurrentQueue<Notice> notices = new();
-    private readonly CancellationTokenSource closing = new();
 
     // Everything below is only touched while holding the lock.
     private SavedData saved;
@@ -50,7 +49,7 @@ public sealed class TitleClient : IDisposable
     private string? trouble;
     private StateResponse? state;
     private ImmutableDictionary<long, SendResult> sends = ImmutableDictionary<long, SendResult>.Empty;
-    private bool deleting, disposed;
+    private bool disposed;
     private volatile ClientView view = null!;
 
     public TitleClient(SavedFile file, Action<string>? log = null, HttpMessageHandler? handler = null, ClientTimings? timings = null, TimeProvider? clock = null)
@@ -99,13 +98,12 @@ public sealed class TitleClient : IDisposable
     /// <summary>Connects again right away, for example after a taken name was released.</summary>
     public void TryAgain() { lock (gate) Restart(); }
 
-    /// <summary>Sets this install up as new, after the server has forgotten it or the user deleted their data.</summary>
+    /// <summary>Sets this install up as new, after the server has forgotten it.</summary>
     public void StartAgain()
     {
         lock (gate)
         {
-            if (deleting) return;
-            Forget(disconnected: false);
+            Forget();
             Restart();
         }
     }
@@ -115,8 +113,8 @@ public sealed class TitleClient : IDisposable
     {
         lock (gate)
         {
-            if (deleting || !Access.IsSafe(address) || address == saved.ServerAddress) return;
-            Forget(disconnected: false);
+            if (!Access.IsSafe(address) || address == saved.ServerAddress) return;
+            Forget();
             Save(saved with { ServerAddress = address });
             Restart();
         }
@@ -127,7 +125,7 @@ public sealed class TitleClient : IDisposable
     {
         lock (gate)
         {
-            if (playing is not { } me || saved.Disconnected) return;
+            if (playing is not { } me) return;
             if (status != ConnectionStatus.Online) Say("No connection right now. Your request will be sent when you're back.");
             Add(new AskErrand(Now, me, name, world), replaces: e => e is AskErrand a && a.Name == name && a.World == world);
         }
@@ -138,7 +136,6 @@ public sealed class TitleClient : IDisposable
     {
         lock (gate)
         {
-            if (saved.Disconnected) return;
             sends = sends.Remove(character);
             // The ID is made here, once. Every retry sends the same one, which is how the server recognises a retry.
             Add(new SendErrand(Now, Guid.NewGuid(), character, title), replaces: e => e is SendErrand s && s.Character == character);
@@ -215,44 +212,6 @@ public sealed class TitleClient : IDisposable
         }
     }
 
-    /// <summary>
-    /// Deletes everything on the server and then here. Returns what went wrong, or null when it's done. Unlike everything else
-    /// this isn't left for later: the user should know whether it happened.
-    /// </summary>
-    public Task<string?> DeleteMyData() => Task.Run(Delete);
-
-    private async Task<string?> Delete()
-    {
-        Task before;
-        Access? me;
-        lock (gate)
-        {
-            if (deleting || disposed) return null;
-            deleting = true;
-            before = session?.Work ?? Task.CompletedTask;
-            me = saved.Key is { } key ? new Access(saved.ServerAddress, key) : null;
-            Restart();
-        }
-        string? problem = null;
-        try
-        {
-            await before; // so the loops can't register again behind our back
-            if (me != null) await api.DeleteEverything(me, closing.Token);
-        }
-        // An earlier try got through and only its answer was lost, so there's nothing left to delete.
-        catch (RefusedException ex) when (ex.Error == Errors.UnknownInstall) { }
-        catch (RefusedException ex) { problem = ex.Message; }
-        catch (OperationCanceledException) { problem = "CozyTitle was closed before the server answered."; }
-        catch (NoAnswerException) { problem = "The server didn't answer, so your data may still be there. Try again when you have a connection."; }
-        lock (gate)
-        {
-            deleting = false;
-            if (problem == null) Forget(disconnected: true);
-            Restart();
-        }
-        return problem;
-    }
-
     public void Dispose()
     {
         Task work;
@@ -261,7 +220,6 @@ public sealed class TitleClient : IDisposable
             if (disposed) return;
             disposed = true;
             work = session?.Work ?? Task.CompletedTask;
-            closing.Cancel();
             Restart();
         }
         // Dalamud removes our code from memory after this, so nothing may still be running. Hanging up takes milliseconds.
@@ -316,11 +274,11 @@ public sealed class TitleClient : IDisposable
                 ClearHere(c);
     }
 
-    private void Forget(bool disconnected)
+    private void Forget()
     {
         state = null;
         sends = sends.Clear();
-        Save(new SavedData { ServerAddress = saved.ServerAddress, Disconnected = disconnected });
+        Save(new SavedData { ServerAddress = saved.ServerAddress });
     }
 
     /// <summary>Ends the current session, and starts a new one if there's a reason to be online.</summary>
@@ -333,8 +291,6 @@ public sealed class TitleClient : IDisposable
             _ = old.Stop.CancelAsync(); // "async" so the clean-up runs in the background, not on the game's main thread
         }
         if (disposed) return;
-        if (deleting) { Set(ConnectionStatus.Deleting); return; }
-        if (saved.Disconnected) { Set(ConnectionStatus.Off); return; }
         if (playing is not { } who) { Set(ConnectionStatus.NoCharacter); return; }
         Set(ConnectionStatus.Connecting);
         var my = session = new Session(who);

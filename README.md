@@ -34,10 +34,9 @@ log in to a character. It stores:
 It never receives your account or content ID or your list of plugins. Internet addresses are only used to stop floods: they
 stay in memory and aren't saved.
 
-**Delete my data**, under Settings, removes all of it, along with titles you set for others. CozyTitle then stays disconnected
-until you connect again. If someone has blocked you, your character's name stays on their block list. Unanswered requests are
-removed after 7 days, and characters and installs after 90 days unused. Daily backups are kept for 7 days, so deleted data can
-stay in a backup for up to a week.
+Unanswered requests are removed after 7 days, and characters and installs after 90 days unused. Daily backups are kept for 7
+days, so removed data can stay in a backup for up to a week. If someone has blocked you, your character's name stays on their
+block list.
 
 The server can't check who really owns a character. The first install to use a name keeps it.
 

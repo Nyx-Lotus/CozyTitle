@@ -77,7 +77,6 @@ public sealed class ServerApi(HttpMessageHandler? handler = null) : IDisposable
         Tell(me, HttpMethod.Post, $"/v1/titles/{character}/delivered", new DeliveredRequest(revision), stop);
 
     public Task SetAccepting(Access me, bool accepting, CancellationToken stop) => Tell(me, HttpMethod.Put, "/v1/accepting", new AcceptingRequest(accepting), stop);
-    public Task DeleteEverything(Access me, CancellationToken stop) => Tell(me, HttpMethod.Delete, "/v1/me", null, stop);
 
     // ───────────── how a message goes out and an answer comes back ─────────────
 
