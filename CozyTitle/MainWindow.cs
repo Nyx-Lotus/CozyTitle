@@ -9,9 +9,8 @@ using Dalamud.Interface.Windowing;
 namespace CozyTitle;
 
 /// <summary>
-/// The CozyTitle window: the first-run screen until CozyTitle is turned on, and after that four tabs. Every frame it takes the
-/// newest <see cref="ClientView"/> and draws that. Buttons only tell the client what was pressed; the result shows up in a
-/// later view.
+/// The CozyTitle window and its four tabs. Every frame it takes the newest <see cref="ClientView"/> and draws that. Buttons only
+/// tell the client what was pressed; the result shows up in a later view.
 /// </summary>
 public sealed class MainWindow : Window, IDisposable
 {
@@ -47,7 +46,7 @@ public sealed class MainWindow : Window, IDisposable
     {
         var view = client.View;
         DrawHonorificState();
-        if (!view.TurnedOn) { DrawFirstRun(view); return; }
+        if (view.Disconnected) { DrawDisconnected(view); return; }
         DrawConnection(view);
 
         using var tabs = ImRaii.TabBar("##tabs");
@@ -92,23 +91,12 @@ public sealed class MainWindow : Window, IDisposable
         }
     }
 
-    private void DrawFirstRun(ClientView view)
+    /// <summary>Only after "Delete my data": the way back in.</summary>
+    private void DrawDisconnected(ClientView view)
     {
-        Ui.Text("CozyTitle lets people you approve set your Honorific title, and lets you set theirs once they approve you.");
+        Ui.Text("Your data was deleted, and CozyTitle is disconnected.");
         ImGui.Spacing();
-        Ui.Text("Two plugins can't reach each other directly, so a small server passes titles along. Nothing has been sent to it yet. If you turn CozyTitle on, it stores:");
-        foreach (var item in WhatIsStored.Items)
-        {
-            ImGui.Bullet();
-            ImGui.SameLine();
-            Ui.Text(item);
-        }
-        ImGui.Spacing();
-        Ui.Text(WhatIsStored.Never + " Internet addresses are only used to stop floods: they stay in memory and aren't saved.");
-        ImGui.Spacing();
-        Ui.Text("\"Delete my data\" in Settings removes all of it. Backups are kept for 7 days, so deleted data can stay in one for up to a week.");
-        ImGui.Spacing();
-        if (ImGui.Button("Turn on", new Vector2(-1, 40f * ImGuiHelpers.GlobalScale))) client.TurnOn();
+        if (ImGui.Button("Connect again")) client.StartAgain();
         DrawDevelopment(view);
     }
 
@@ -270,7 +258,7 @@ public sealed class MainWindow : Window, IDisposable
         DrawAccepting(view);
 
         Ui.Heading("Your data");
-        Ui.Text("Deleting removes everything the server stores about you, including titles you set for others and everyone's permissions. Your own title comes off. "
+        Ui.Text("Deleting removes everything the server stores about you, including titles you set for others and everyone's permissions. Your own title comes off, and CozyTitle stays disconnected until you connect again. "
             + "If someone has blocked you, your character's name stays on their block list.");
         if (deletion is { IsCompleted: false }) Ui.Note("Deleting...");
         else if (!askingToDelete)
@@ -306,7 +294,7 @@ public sealed class MainWindow : Window, IDisposable
         if (ImGui.SmallButton("Use the server on this PC")) client.UseServer(newServer = LocalServer);
         ImGui.SameLine();
         if (ImGui.SmallButton("Use the real server")) client.UseServer(newServer = SavedData.DefaultServer);
-        Ui.Note("Changing the server starts over at the first-run screen.");
+        Ui.Note("Changing the server starts over as a new install.");
 
         ImGui.Spacing();
         Ui.Text("Commands for the test friend's window. Copy one, then paste it there:");

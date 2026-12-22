@@ -14,7 +14,7 @@ been approved set your Honorific title.
   - `GameLoop.cs`: what happens every frame. Connects the client and `TitleKeeper` to the game, and prints to chat.
   - `HonorificLink.cs`: the only code that talks to Honorific. Main thread only, own character only.
   - `AskMenu.cs`: the target and right-click menu. `RequestWindow.cs`: the popup and list for answering requests.
-  - `MainWindow.cs`: the first-run screen and the tabs. `Ui.cs`: text drawing that's safe for other people's text.
+  - `MainWindow.cs`: the window and its tabs. `Ui.cs`: text drawing that's safe for other people's text.
   - `TitleEditor.cs`: the editor. `TitleDraft.cs`: what's in it, including switched-off choices.
   - `TitlePreview.cs`: draws the preview with Dalamud's SeString renderer.
   - `Configuration.cs`: saved window settings. The key, titles and errands are in `connection.json` (see `SavedData.cs`).
@@ -22,7 +22,6 @@ been approved set your Honorific title.
   - `TitleClient.cs`: the connection and everything the user can do with it. `ClientView.cs`: the picture the window draws.
   - `ServerApi.cs`: one method per server address. `Retry.cs`: growing delays. `SavedData.cs`: what's kept between sessions.
   - `TitleKeeper.cs`: when to put the title back on. `RequestPrompts.cs`: when a request may open its window.
-  - `WhatIsStored.cs`: the first-run screen's list. A check compares it with the README.
 - `CozyTitle.Core/`: code with no game parts, shared by the plugin and the server so both agree: the title format, its rules
   (`TitleRules.cs`), the gradient math (`Gradients.cs`), and every message between them (`Messages.cs`).
 - `CozyTitle.Server/`: the server (ASP.NET Core, one SQLite file).
@@ -57,7 +56,9 @@ instead of claiming they're tested.
 
 ## How the plugin's connection works
 
-- Nothing is sent until the user presses "Turn on". The key is saved before the server hears it.
+- It connects by itself when a character logs in. There is no first-run or data notice in the plugin, on purpose: what's stored is
+  explained in the README. The key is saved before the server hears it.
+- After "Delete my data" it stays disconnected (`SavedData.Disconnected`), or the next login would sign the user up again.
 - **Listening:** one held-open question for the state, asked again forever. The server's answer replaces everything we knew,
   except what it hasn't heard from us yet.
 - **Errands:** everything the user does goes in a line in the saved file, and leaves it only once the server has answered. So

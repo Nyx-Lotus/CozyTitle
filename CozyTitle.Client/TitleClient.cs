@@ -96,26 +96,16 @@ public sealed class TitleClient : IDisposable
         }
     }
 
-    public void TurnOn()
-    {
-        lock (gate)
-        {
-            if (saved.TurnedOn) return;
-            Save(saved with { TurnedOn = true });
-            Restart();
-        }
-    }
-
     /// <summary>Connects again right away, for example after a taken name was released.</summary>
     public void TryAgain() { lock (gate) Restart(); }
 
-    /// <summary>Sets this install up as new, after the server has forgotten it.</summary>
+    /// <summary>Sets this install up as new, after the server has forgotten it or the user deleted their data.</summary>
     public void StartAgain()
     {
         lock (gate)
         {
             if (deleting) return;
-            Forget(turnedOn: true);
+            Forget(disconnected: false);
             Restart();
         }
     }
@@ -126,7 +116,7 @@ public sealed class TitleClient : IDisposable
         lock (gate)
         {
             if (deleting || !Access.IsSafe(address) || address == saved.ServerAddress) return;
-            Forget(turnedOn: false);
+            Forget(disconnected: false);
             Save(saved with { ServerAddress = address });
             Restart();
         }
@@ -137,7 +127,7 @@ public sealed class TitleClient : IDisposable
     {
         lock (gate)
         {
-            if (playing is not { } me || !saved.TurnedOn) return;
+            if (playing is not { } me || saved.Disconnected) return;
             if (status != ConnectionStatus.Online) Say("No connection right now. Your request will be sent when you're back.");
             Add(new AskErrand(Now, me, name, world), replaces: e => e is AskErrand a && a.Name == name && a.World == world);
         }
@@ -148,7 +138,7 @@ public sealed class TitleClient : IDisposable
     {
         lock (gate)
         {
-            if (!saved.TurnedOn) return;
+            if (saved.Disconnected) return;
             sends = sends.Remove(character);
             // The ID is made here, once. Every retry sends the same one, which is how the server recognises a retry.
             Add(new SendErrand(Now, Guid.NewGuid(), character, title), replaces: e => e is SendErrand s && s.Character == character);
@@ -257,7 +247,7 @@ public sealed class TitleClient : IDisposable
         lock (gate)
         {
             deleting = false;
-            if (problem == null) Forget(turnedOn: false);
+            if (problem == null) Forget(disconnected: true);
             Restart();
         }
         return problem;
@@ -326,11 +316,11 @@ public sealed class TitleClient : IDisposable
                 ClearHere(c);
     }
 
-    private void Forget(bool turnedOn)
+    private void Forget(bool disconnected)
     {
         state = null;
         sends = sends.Clear();
-        Save(new SavedData { ServerAddress = saved.ServerAddress, TurnedOn = turnedOn });
+        Save(new SavedData { ServerAddress = saved.ServerAddress, Disconnected = disconnected });
     }
 
     /// <summary>Ends the current session, and starts a new one if there's a reason to be online.</summary>
@@ -344,7 +334,7 @@ public sealed class TitleClient : IDisposable
         }
         if (disposed) return;
         if (deleting) { Set(ConnectionStatus.Deleting); return; }
-        if (!saved.TurnedOn) { Set(ConnectionStatus.Off); return; }
+        if (saved.Disconnected) { Set(ConnectionStatus.Off); return; }
         if (playing is not { } who) { Set(ConnectionStatus.NoCharacter); return; }
         Set(ConnectionStatus.Connecting);
         var my = session = new Session(who);

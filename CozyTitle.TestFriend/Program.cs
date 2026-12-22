@@ -61,7 +61,7 @@ namespace CozyTitle.TestFriend
             var file = Path.Combine("data", "test-friend", $"{who.Name} {who.World}.json");
             client = new TitleClient(new SavedFile(file));
             client.UseServer(server);
-            client.TurnOn();
+            if (client.View.Disconnected) client.StartAgain(); // after "delete"
             client.SetCharacter(me);
             online = true;
             Console.WriteLine($"  You're {me.Name}, world {me.World}.");

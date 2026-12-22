@@ -20,8 +20,8 @@ public sealed record SavedData
     public const string DefaultServer = "https://title.cozyatelier.moe";
 
     public string ServerAddress { get; init; } = DefaultServer;
-    /// <summary>The user pressed "Turn on". Until then, nothing is sent to the server.</summary>
-    public bool TurnedOn { get; init; }
+    /// <summary>The user deleted their data. Without this, the next login would sign them right back up.</summary>
+    public bool Disconnected { get; init; }
     /// <summary>This install's secret. Works like a password, so it's never shown or logged.</summary>
     public string? Key { get; init; }
     public bool Registered { get; init; }

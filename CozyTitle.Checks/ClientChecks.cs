@@ -52,17 +52,13 @@ sealed class Desk : IDisposable
     private readonly string address = $"10.1.0.{Interlocked.Increment(ref desks)}";
     private readonly string folder = Path.Combine(Path.GetTempPath(), "cozytitle-desk-" + Guid.NewGuid().ToString("N"));
 
-    public Desk(TestServer server, string name, bool turnOn = true)
+    public Desk(TestServer server, string name, bool logIn = true)
     {
         this.server = server;
         Who = new PlayerId(name, 40);
         Start();
-        if (turnOn)
-        {
-            Client.UseServer(server.Address);
-            Client.TurnOn();
-        }
-        Client.SetCharacter(Who);
+        Client.UseServer(server.Address); // before logging in, so the checks never contact the real server
+        if (logIn) Client.SetCharacter(Who);
     }
 
     public PlayerId Who { get; }
@@ -140,16 +136,16 @@ static class ClientChecks
     public static async Task Connecting(Report t)
     {
         await using var server = await TestServer.Start(holdFor: TimeSpan.FromSeconds(2));
-        using (var shy = new Desk(server, "Shy Violet", turnOn: false))
+        using (var shy = new Desk(server, "Shy Violet", logIn: false))
         {
             await Task.Delay(300);
-            t.Check("nothing is sent before \"Turn on\"", shy.Line.Calls.IsEmpty && shy.View.Status == ConnectionStatus.Off && shy.View.ServerAddress == SavedData.DefaultServer);
+            t.Check("nothing is sent before a character logs in", shy.Line.Calls.IsEmpty && shy.View.Status == ConnectionStatus.NoCharacter);
         }
 
         using var rose = new Desk(server, "Rose Petal");
-        t.Check("turning on connects", await Online(rose));
+        t.Check("logging in connects by itself", await Online(rose));
         t.Check("it registers, claims the character, then listens", rose.Line.Calls.Take(2).SequenceEqual(["POST /v1/register", "POST /v1/character"]) && rose.Line.Calls.ElementAt(2).StartsWith("GET /v1/state/"));
-        t.Check("the key is saved", InstallKey.IsValid(rose.Saved.Key ?? "") && rose.Saved is { Registered: true, TurnedOn: true });
+        t.Check("the key is saved", InstallKey.IsValid(rose.Saved.Key ?? "") && rose.Saved is { Registered: true, Disconnected: false });
         t.Check("the key isn't in the log, and printing the saved data doesn't show it", rose.Log.All(l => !l.Contains(rose.Saved.Key!)) && !rose.Saved.ToString().Contains(rose.Saved.Key!));
 
         var key = rose.Saved.Key;
@@ -159,11 +155,10 @@ static class ClientChecks
         t.Check("the next start uses the same key and doesn't register again", rose.Saved.Key == key && !rose.Line.Calls.Contains("POST /v1/register"));
 
         // The answer to the very first message gets lost, so the plugin can't tell whether the server knows it.
-        using var fern = new Desk(server, "Fern Leaf", turnOn: false);
+        using var fern = new Desk(server, "Fern Leaf", logIn: false);
         fern.Line.LoseAnswersTo = "POST /v1/register";
         fern.Line.LoseHowMany = 2;
-        fern.Client.UseServer(server.Address);
-        fern.Client.TurnOn();
+        fern.Client.SetCharacter(fern.Who);
         t.Check("a lost answer to registering is retried with the same key", await Online(fern) && fern.Line.Calls.Count(c => c == "POST /v1/register") == 3 && server.Store.FindInstall(fern.Saved.Key!) != null);
 
         rose.Client.SetCharacter(null);
@@ -424,7 +419,7 @@ static class ClientChecks
         // Deleting.
         lily.Line.Drop();
         var problem = await lily.Client.DeleteMyData();
-        t.Check("deleting without a connection says it didn't work, and keeps everything", problem != null && lily.View.TurnedOn && lily.Wanted == "New");
+        t.Check("deleting without a connection says it didn't work, and keeps everything", problem != null && !lily.View.Disconnected && lily.Wanted == "New");
         lily.Line.Restore();
         await Online(lily);
         var key = lily.Saved.Key!;
@@ -435,15 +430,20 @@ static class ClientChecks
         await Soon(() => lily.View.Status == ConnectionStatus.Forgotten);
         problem = await lily.Client.DeleteMyData();
         t.Check("trying again finishes it", problem == null && server.Store.FindInstall(key) == null);
-        t.Check("then nothing is left here either, and it's back to the first-run screen", lily.View.Status == ConnectionStatus.Off && lily.Wanted == null
-            && lily.Saved is { Key: null, TurnedOn: false, Characters.IsEmpty: true, Errands.IsEmpty: true });
+        t.Check("then nothing is left here either, and it's disconnected", lily.View.Status == ConnectionStatus.Off && lily.Wanted == null
+            && lily.Saved is { Key: null, Disconnected: true, Characters.IsEmpty: true, Errands.IsEmpty: true });
         var calls = lily.Line.Calls.Count;
         await Task.Delay(300);
         t.Check("and nothing more is sent", lily.Line.Calls.Count == calls);
+        lily.Relaunch();
+        await Task.Delay(300);
+        t.Check("restarting the game doesn't sign them up again", lily.Line.Calls.IsEmpty && lily.View.Disconnected && server.Store.FindInstall(key) == null);
+        lily.Client.StartAgain();
+        t.Check("\"Connect again\" does, as a new install", await Online(lily) && lily.Saved.Key is { } fresh && fresh != key && lily.Wanted == null);
 
         File.WriteAllText(lily.File, "{ half a fi");
-        lily.Relaunch();
-        t.Check("a damaged saved file is set aside, not deleted", lily.View.Status == ConnectionStatus.Off && Directory.GetFiles(Path.GetDirectoryName(lily.File)!, "*.unreadable-*").Length == 1);
+        lily.Relaunch(offline: true); // starting over also means the real server's address, which the checks mustn't contact
+        t.Check("a damaged saved file is set aside, not deleted", lily.Saved.Characters.IsEmpty && Directory.GetFiles(Path.GetDirectoryName(lily.File)!, "*.unreadable-*").Length == 1);
     }
 
     /// <summary>When a title is put back on, with made-up times. No server and no game.</summary>
@@ -539,13 +539,6 @@ static class ClientChecks
         t.Check("in a duty it's one chat notice instead", prompts.Next([1, 2], busy: true) == Prompt.ChatNotice && prompts.Next([1, 2], busy: true) == Prompt.Nothing && prompts.Next([1, 2, 3], busy: true) == Prompt.Nothing);
         t.Check("and the window opens afterwards", prompts.Next([1, 2, 3], busy: false) == Prompt.OpenWindow && prompts.Next([1, 2, 3], busy: false) == Prompt.Nothing);
         t.Check("a request already seen doesn't cause a notice", prompts.Next([1, 2, 3], busy: true) == Prompt.Nothing);
-
-        // The first-run screen promises the same as the README.
-        var folder = new DirectoryInfo(AppContext.BaseDirectory);
-        while (folder != null && !File.Exists(Path.Combine(folder.FullName, "README.md"))) folder = folder.Parent;
-        var readme = folder == null ? "" : File.ReadAllText(Path.Combine(folder.FullName, "README.md")).ReplaceLineEndings("\n");
-        var section = readme.Split("\n## What the server stores\n").ElementAtOrDefault(1)?.Split("\n## ")[0] ?? "";
-        t.Check("the first-run screen lists the same stored data as the README", section.Split('\n').Where(l => l.StartsWith("- ")).Select(l => l[2..]).SequenceEqual(WhatIsStored.Items) && section.Contains(WhatIsStored.Never));
         return Task.CompletedTask;
     }
 }

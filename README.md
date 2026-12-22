@@ -22,8 +22,8 @@ Honorific does. You can support its author on [Ko-fi](https://ko-fi.com/Caraxi).
 
 ## What the server stores
 
-Two plugins can't reach each other directly, so a small server passes titles along. It's only contacted after you press "Turn
-on". It stores:
+Two plugins can't reach each other directly, so a small server passes titles along. The plugin connects to it when you
+log in to a character. It stores:
 
 - a random ID for your install, a hash of its secret key, whether you're accepting titles, and when it was last seen
 - the names and home worlds of the characters you use with CozyTitle, and when each was last used
@@ -34,9 +34,10 @@ on". It stores:
 It never receives your account or content ID or your list of plugins. Internet addresses are only used to stop floods: they
 stay in memory and aren't saved.
 
-**Delete my data**, under Settings, removes all of it, along with titles you set for others. If someone has blocked you, your character's
-name stays on their block list. Unanswered requests are removed after 7 days, and characters and installs after 90 days
-unused. Daily backups are kept for 7 days, so deleted data can stay in a backup for up to a week.
+**Delete my data**, under Settings, removes all of it, along with titles you set for others. CozyTitle then stays disconnected
+until you connect again. If someone has blocked you, your character's name stays on their block list. Unanswered requests are
+removed after 7 days, and characters and installs after 90 days unused. Daily backups are kept for 7 days, so deleted data can
+stay in a backup for up to a week.
 
 The server can't check who really owns a character. The first install to use a name keeps it.
 
@@ -54,7 +55,7 @@ dotnet run --project CozyTitle.Server
 ```
 
 To try the plugin alone, load it as a dev plugin and run `./playtest.ps1`. It starts the server and a pretend second player you
-control by typing. In the plugin's window, under Development, press "Use the server on this PC" before "Turn on".
+control by typing. In the plugin's Settings tab, under Development, press "Use the server on this PC".
 
 ## License
 

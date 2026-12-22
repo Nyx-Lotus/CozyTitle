@@ -5,7 +5,7 @@ namespace CozyTitle.Client;
 
 public enum ConnectionStatus
 {
-    /// <summary>The user hasn't pressed "Turn on".</summary>
+    /// <summary>The user deleted their data and hasn't connected again.</summary>
     Off,
     /// <summary>Nobody is logged in to the game.</summary>
     NoCharacter,
@@ -35,7 +35,7 @@ public sealed record ClientView(ConnectionStatus Status, string? Trouble, Player
 {
     private static readonly TimeSpan DeliveryTakes = TimeSpan.FromSeconds(8);
 
-    public bool TurnedOn => Status != ConnectionStatus.Off;
+    public bool Disconnected => Status == ConnectionStatus.Off;
 
     /// <summary>The title that should be on now, if any.</summary>
     public WantedTitle? Wanted => Accepting && Title is { } t ? new WantedTitle(t.Sent.Revision, t.Sent.Title) : null;
