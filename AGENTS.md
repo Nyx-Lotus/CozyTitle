@@ -15,9 +15,13 @@ been approved set your Honorific title.
   - `MainWindow.cs`: the window and title editor. `TitleDraft.cs`: what's in the editor, including switched-off choices.
   - `TitlePreview.cs`: draws the preview with Dalamud's SeString renderer.
   - `Configuration.cs`: saved settings.
-- `CozyTitle.Core/`: code with no game parts: the title format, its rules (`TitleRules.cs`) and the gradient math
-  (`Gradients.cs`). The server will share it, so both sides agree on what's valid.
-- `CozyTitle.Checks/`: automated checks for Core. A console app that prints PASS or FAIL.
+- `CozyTitle.Core/`: code with no game parts, shared by the plugin and the server so both agree: the title format, its rules
+  (`TitleRules.cs`), the gradient math (`Gradients.cs`), and every message between them (`Messages.cs`).
+- `CozyTitle.Server/`: the server (ASP.NET Core, one SQLite file).
+  - `Server.cs`: the web addresses. `Store.cs`: all the rules. `Database.cs`: tables and SQL helpers.
+  - `Waiting.cs`: questions held open until something changes. `Limits.cs`: rate limits, in memory only.
+  - `Program.cs`: runs it, plus the `status`, `backup` and `release` commands. `Options.cs`: settings.
+- `CozyTitle.Checks/`: automated checks. Simulated players use a real server over HTTP. Prints PASS or FAIL.
 
 ## Build and check (Windows, .NET 10 SDK)
 
@@ -38,6 +42,20 @@ instead of claiming they're tested.
 - `Try on me` in `MainWindow.cs` is for development. Remove it before the first release.
 - Never collect or send content IDs, account IDs or plugin lists.
 - User-facing text: plain, specific words.
+
+## How the server works
+
+- **State, not events.** `GET /v1/state/{character}` returns everything that player's plugin needs, or waits up to 50 seconds
+  for a change. A plugin that missed something gets it all with the next answer.
+- Every send has an ID, and every title a revision. A repeated ID returns the first result. Clearing names the revision, so a
+  late message can't remove a newer title.
+- The server checks every rule itself and never trusts the plugin. A refusal is a `Refused` thrown in `Store.cs`, which also
+  undoes anything half done.
+- A blocked person's request is saved as `ignored` and shown to them as pending. Don't let anything reveal the difference.
+- Names and titles never go in the log. Player names must pass `PlayerNames.IsValid`, so nobody can send text as a name.
+- When something stored changes, update "What the server stores" in `README.md`.
+- To run it locally: `dotnet run --project CozyTitle.Server` (port 5210, data in `data/`, which git ignores). `COZYTITLE_LISTEN`
+  and `COZYTITLE_DATA` change those.
 
 ## Honorific facts (interface 3.2, checked against version 1.7.5.2)
 

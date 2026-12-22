@@ -2,7 +2,8 @@
 
 A Dalamud plugin for FFXIV that lets friends set each other's [Honorific](https://github.com/Caraxi/Honorific) titles.
 
-**In development, not released yet.** Right now it has the title editor and its preview. Sending titles comes next.
+**In development, not released yet.** The title editor, its preview and the server work. Connecting the plugin to the server
+comes next.
 
 ## What it will do
 
@@ -17,13 +18,34 @@ The Honorific plugin, which is what shows the titles. CozyTitle isn't made by or
 Making gradient titles is a perk for Honorific's supporters, so CozyTitle asks about that before offering gradients, like
 Honorific does. You can support its author on [Ko-fi](https://ko-fi.com/Caraxi).
 
+## What the server stores
+
+Two plugins can't reach each other directly, so a small server passes titles along. It will only be contacted after you turn
+CozyTitle on. It stores:
+
+- a random ID for your install, a hash of its secret key, whether you're accepting titles, and when it was last seen
+- the names and home worlds of the characters you use with CozyTitle, and when each was last used
+- who asked whom for permission, the answers, and who you've blocked
+- the title each character has on, who set it, and whether it was delivered
+- IDs of titles sent in the last 2 days, so a retry isn't counted twice
+
+It never receives your account or content ID or your list of plugins. Internet addresses are only used to stop floods: they
+stay in memory and aren't saved.
+
+**Delete my data** will remove all of it, along with titles you set for others. If someone has blocked you, your character's
+name stays on their block list. Unanswered requests are removed after 7 days, and characters and installs after 90 days
+unused. Daily backups are kept for 7 days, so deleted data can stay in a backup for up to a week.
+
+The server can't check who really owns a character. The first install to use a name keeps it.
+
 ## Building
 
-With the .NET 10 SDK and Dalamud installed:
+With the .NET 10 SDK and Dalamud installed. These build the plugin, run the checks, and run the server on your own PC:
 
 ```powershell
 dotnet build CozyTitle/CozyTitle.csproj -c Release
 dotnet run --project CozyTitle.Checks
+dotnet run --project CozyTitle.Server
 ```
 
 ## License
