@@ -11,17 +11,28 @@ been approved set your Honorific title.
 
 - `CozyTitle/`: the plugin (Dalamud API 15, `Dalamud.NET.Sdk/15.0.0`, .NET 10).
   - `Plugin.cs`: services, the `/cozytitle` command, startup and unloading.
+  - `GameLoop.cs`: what happens every frame. Connects the client and `TitleKeeper` to the game, and prints to chat.
   - `HonorificLink.cs`: the only code that talks to Honorific. Main thread only, own character only.
-  - `MainWindow.cs`: the window and title editor. `TitleDraft.cs`: what's in the editor, including switched-off choices.
+  - `AskMenu.cs`: the target and right-click menu. `RequestWindow.cs`: the popup and list for answering requests.
+  - `MainWindow.cs`: the first-run screen and the tabs. `Ui.cs`: text drawing that's safe for other people's text.
+  - `TitleEditor.cs`: the editor. `TitleDraft.cs`: what's in it, including switched-off choices.
   - `TitlePreview.cs`: draws the preview with Dalamud's SeString renderer.
-  - `Configuration.cs`: saved settings.
+  - `Configuration.cs`: saved window settings. The key, titles and errands are in `connection.json` (see `SavedData.cs`).
+- `CozyTitle.Client/`: the plugin's side of the connection, with no game parts, so the checks can run it.
+  - `TitleClient.cs`: the connection and everything the user can do with it. `ClientView.cs`: the picture the window draws.
+  - `ServerApi.cs`: one method per server address. `Retry.cs`: growing delays. `SavedData.cs`: what's kept between sessions.
+  - `TitleKeeper.cs`: when to put the title back on. `RequestPrompts.cs`: when a request may open its window.
+  - `WhatIsStored.cs`: the first-run screen's list. A check compares it with the README.
 - `CozyTitle.Core/`: code with no game parts, shared by the plugin and the server so both agree: the title format, its rules
   (`TitleRules.cs`), the gradient math (`Gradients.cs`), and every message between them (`Messages.cs`).
 - `CozyTitle.Server/`: the server (ASP.NET Core, one SQLite file).
   - `Server.cs`: the web addresses. `Store.cs`: all the rules. `Database.cs`: tables and SQL helpers.
   - `Waiting.cs`: questions held open until something changes. `Limits.cs`: rate limits, in memory only.
   - `Program.cs`: runs it, plus the `status`, `backup` and `release` commands. `Options.cs`: settings.
-- `CozyTitle.Checks/`: automated checks. Simulated players use a real server over HTTP. Prints PASS or FAIL.
+- `CozyTitle.Checks/`: automated checks. Simulated players and real clients use a real server over HTTP, also over a connection
+  that drops. Prints PASS or FAIL.
+- `CozyTitle.TestFriend/`: a pretend second player for testing alone, controlled by typing. `playtest.ps1` starts it and the
+  server.
 
 ## Build and check (Windows, .NET 10 SDK)
 
@@ -39,9 +50,23 @@ instead of claiming they're tested.
   rest fresh. Preset colors are our own, tuned by eye.
 - Never edit Honorific's saved settings. Clear a title only while ours is the one showing.
 - The preview draws only inside our window, never over a character, and never calls Honorific.
-- `Try on me` in `MainWindow.cs` is for development. Remove it before the first release.
+- `Try on me` (`DrawTryOnMe` in `MainWindow.cs`, `TryingOn` in `GameLoop.cs`) is for development. Remove it before the first
+  release. The Development section shows only for dev plugins and can stay.
 - Never collect or send content IDs, account IDs or plugin lists.
 - User-facing text: plain, specific words.
+
+## How the plugin's connection works
+
+- Nothing is sent until the user presses "Turn on". The key is saved before the server hears it.
+- **Listening:** one held-open question for the state, asked again forever. The server's answer replaces everything we knew,
+  except what it hasn't heard from us yet.
+- **Errands:** everything the user does goes in a line in the saved file, and leaves it only once the server has answered. So
+  every errand must be safe to repeat. A send keeps its ID. Ask and send expire after a day; clear, revoke and block never do.
+- Clearing, blocking and the off switch work locally first. `CharacterMemory.Cleared` keeps a title from coming back while the
+  server doesn't know yet.
+- Buttons call `TitleClient`, which returns at once. No network on the main thread. The window only reads `ClientView`.
+- A dropped connection is normal: one log line per drop, a note in the window, nothing in chat.
+- Never log or print the key. Never show a blocked person anything other than "Request sent".
 
 ## How the server works
 
