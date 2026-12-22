@@ -1,0 +1,8 @@
+{
+  "Author": "Mihko",
+  "Name": "CozyTitle",
+  "Punchline": "Set your friends' Honorific titles, once they say yes.",
+  "Description": "Design an Honorific title for a friend who also has CozyTitle, see how it looks, and send it. They approve you once, and can clear the title or take the permission back at any time. Needs the Honorific plugin.",
+  "Tags": ["honorific", "title", "nameplate"],
+  "RepoUrl": "https://github.com/Nyx-Lotus/CozyTitle"
+}
