@@ -19,8 +19,14 @@ title_works() { shows http://title.test/ "CozyTitle server"; }
 megabytes() { echo $(($(systemctl show cozytitle -p "$1" --value) / 1048576)); }
 
 echo "127.0.0.1 title.test second.test other.test" >> /etc/hosts
+# /down goes to a program that isn't there. This site doesn't hide callers' addresses from Caddy's log, CozyTitle's does.
 other='http://other.test {
-	respond "other site"
+	handle /down {
+		reverse_proxy 127.0.0.1:1
+	}
+	handle {
+		respond "other site"
+	}
 }
 '
 echo "$other" > /etc/caddy/Caddyfile
@@ -55,8 +61,15 @@ check "status counts them ($stored)" grep -q '^100 installs' <<< "$stored"
 
 echo "When the server is down"
 systemctl stop cozytitle
+sleep 1
+since="$(date '+%F %T')" # from here on, because Caddy also logs where a reload came from, and that's this machine
+callers() { journalctl --sync; journalctl -u caddy --since "$since" --no-pager | grep remote_ip; }
 check "Caddy says so" test "$(curl -s -o /dev/null -w '%{http_code}' http://title.test/)" = 502
-check "and doesn't log who called" sh -c '! journalctl -u caddy --no-pager | grep -q remote_ip'
+sleep 1
+check "and doesn't log who called" test -z "$(callers || true)"
+page http://other.test/down
+sleep 1
+check "which this would have noticed" test -n "$(callers || true)"
 systemctl start cozytitle
 
 echo "Updating"
