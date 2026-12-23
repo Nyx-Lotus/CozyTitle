@@ -1,0 +1,139 @@
+name: Release
+
+# Every push to main builds the plugin. When the <Version> in CozyTitle.csproj has no release yet, it publishes v<Version>
+# as a testing build. Only people who turned on testing builds in Dalamud can get it.
+#
+# To make a tested version the stable one for everyone, run this workflow by hand with the version to promote:
+#   gh workflow run release.yml -f promote=0.1.0
+#
+# The feed reads repo.json from the latest full release, and feed_entry.py keeps that file right. Until the first promotion
+# the plugin is hidden from everyone without testing builds; feed_entry.py explains how. A normal testing build is a GitHub
+# pre-release, but the very first release has to be a full one, or there would be no repo.json for the feed to read.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      promote:
+        description: "Version to promote from testing to stable, e.g. 0.1.0. Leave empty to just build."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+# One run at a time, so two quick pushes can't both rewrite the feed entry at once.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name == 'push' || inputs.promote == ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the changelog needs the commits since the last release
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Check the feed rules
+        run: python3 .github/feed_entry_test.py
+
+      - name: Run the checks
+        run: dotnet run --project CozyTitle.Checks -c Release
+
+      - name: Download Dalamud reference assemblies
+        run: |
+          mkdir -p "$HOME/dalamud"
+          curl -fsSL https://goatcorp.github.io/dalamud-distrib/latest.zip -o /tmp/dalamud.zip
+          unzip -q /tmp/dalamud.zip -d "$HOME/dalamud"
+          echo "DALAMUD_HOME=$HOME/dalamud/" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: dotnet build CozyTitle/CozyTitle.csproj -c Release
+
+      - name: Check whether this version is released
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(grep -oP '(?<=<Version>)[^<]+' CozyTitle/CozyTitle.csproj)
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" >/dev/null 2>&1; then new=false; else new=true; fi
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+          # True until the first full release exists. If GitHub can't be asked, this stops the run instead of guessing.
+          full=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select((.prerelease or .draft) | not) | .tag_name')
+          if [ -z "$full" ]; then first=true; else first=false; fi
+          echo "first=$first" >> "$GITHUB_OUTPUT"
+          echo "v$version: new=$new, first=$first"
+
+      # The commit subjects since the previous plugin release (testing or stable) become the changelog.
+      - name: Write the changelog
+        if: steps.version.outputs.new == 'true'
+        env:
+          FIRST: ${{ steps.version.outputs.first }}
+        run: |
+          previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD 2>/dev/null || true)
+          if [ "$FIRST" = true ]; then echo "- First testing version" > changelog.md
+          else git log --format='- %s' ${previous:+"$previous"..}HEAD > changelog.md; fi
+          cat changelog.md
+
+      - name: Write the release's own feed entry
+        if: steps.version.outputs.new == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          FIRST: ${{ steps.version.outputs.first }}
+        run: |
+          cp CozyTitle/bin/Release/CozyTitle/latest.zip latest.zip
+          python3 - <<'PY'
+          import json, os, sys, time
+          sys.path.insert(0, ".github")
+          from feed_entry import release_entry
+          url = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{os.environ['TAG']}/latest.zip"
+          manifest = json.load(open("CozyTitle/bin/Release/CozyTitle/CozyTitle.json", encoding="utf-8-sig"))
+          entry = release_entry(manifest, url, open("changelog.md", encoding="utf-8").read().strip(), int(time.time()),
+                                first=os.environ["FIRST"] == "true")
+          json.dump([entry], open("repo.json", "w", encoding="utf-8"), indent=2)
+          PY
+          cat repo.json
+          sha256sum latest.zip
+
+      - name: Release as a testing build
+        if: steps.version.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          KIND: ${{ steps.version.outputs.first == 'true' && '--latest' || '--prerelease' }}
+        run: |
+          gh release create "$TAG" latest.zip repo.json "$KIND" --target "$GITHUB_SHA" \
+            --title "CozyTitle $TAG (testing)" --notes-file changelog.md
+
+      - name: Update the feed entry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/feed_entry.py
+
+  promote:
+    if: github.event_name == 'workflow_dispatch' && inputs.promote != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Promote the testing build to stable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.promote }}
+        run: |
+          tag="v${VERSION#v}"
+          case "$(gh release view "$tag" --json name -q .name)" in
+            *"(testing)") ;;
+            *) echo "::error::$tag isn't a testing build, so there's nothing to promote."; exit 1 ;;
+          esac
+          gh release edit "$tag" --prerelease=false --latest
+          python3 .github/feed_entry.py --approved "$tag"
+          gh release edit "$tag" --title "CozyTitle $tag"
+          echo "Promoted $tag to stable."

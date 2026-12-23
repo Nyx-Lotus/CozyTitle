@@ -2,7 +2,7 @@
 
 A Dalamud plugin for FFXIV that lets friends set each other's [Honorific](https://github.com/Caraxi/Honorific) titles.
 
-**In development, not released yet.** The plugin and the server work together on one PC. Putting the server online comes next.
+**In testing.** The server is online, and there are testing builds of the plugin, but no stable version yet.
 
 ## What it does
 
