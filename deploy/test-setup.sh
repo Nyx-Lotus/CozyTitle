@@ -15,11 +15,14 @@ shows() { [ "$(page "$1")" = "$2" ]; }
 setup() { COZYTITLE_SITE="${2:-http://title.test}" COZYTITLE_ARCHIVE="$1" bash deploy/setup.sh > "$WORK/log" 2>&1; }
 refuses() { if setup "$@"; then return 1; else grep -q STOPPED "$WORK/log"; fi; }
 other_works() { shows http://other.test/ "other site"; }
+# Who Caddy logged since $since. Not everything, because it also logs where a reload came from, and that's this machine.
+callers() { journalctl --sync; journalctl -u caddy --since "$since" --no-pager | grep remote_ip; }
 title_works() { shows http://title.test/ "CozyTitle server"; }
 megabytes() { echo $(($(systemctl show cozytitle -p "$1" --value) / 1048576)); }
 
 echo "127.0.0.1 title.test second.test other.test" >> /etc/hosts
-# /down goes to a program that isn't there. This site doesn't hide callers' addresses from Caddy's log, CozyTitle's does.
+# /down goes to a program that isn't there, so Caddy logs an error with the caller's address. CozyTitle's site turns that off,
+# and since Caddy handles all sites on a port together, also for this one. So the comparison comes before installing.
 other='http://other.test {
 	handle /down {
 		reverse_proxy 127.0.0.1:1
@@ -38,6 +41,11 @@ printf '%s\nimport /etc/caddy/sites/*.caddy\n' "$other" > /etc/caddy/Caddyfile
 mkdir -p /etc/caddy/sites
 check "Caddy accepts the import while the folder is empty" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 systemctl reload caddy
+sleep 1
+since="$(date '+%F %T')"
+page http://other.test/down
+sleep 1
+check "a site without CozyTitle's setting logs who called" test -n "$(callers || true)"
 check "stops when the address has no DNS record" refuses "$ARCHIVE" http://nothing.invalid
 check "and installed nothing" test ! -e /opt/cozytitle
 
@@ -62,14 +70,10 @@ check "status counts them ($stored)" grep -q '^100 installs' <<< "$stored"
 echo "When the server is down"
 systemctl stop cozytitle
 sleep 1
-since="$(date '+%F %T')" # from here on, because Caddy also logs where a reload came from, and that's this machine
-callers() { journalctl --sync; journalctl -u caddy --since "$since" --no-pager | grep remote_ip; }
+since="$(date '+%F %T')"
 check "Caddy says so" test "$(curl -s -o /dev/null -w '%{http_code}' http://title.test/)" = 502
 sleep 1
 check "and doesn't log who called" test -z "$(callers || true)"
-page http://other.test/down
-sleep 1
-check "which this would have noticed" test -n "$(callers || true)"
 systemctl start cozytitle
 
 echo "Updating"
