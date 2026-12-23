@@ -167,7 +167,6 @@ public sealed class MainWindow : Window, IDisposable
             else if (view.SendText(to.Id, DateTimeOffset.UtcNow.ToUnixTimeSeconds()) is { } status) Ui.Note(status);
             if (on != null && !clearing && ImGui.SmallButton("Take my title off")) client.TakeBack(to.Id, on.Revision);
         }
-        DrawTryOnMe(title, problem);
     }
 
     private static string Label(FriendCharacter c) => $"{c.Name} ({Plugin.WorldName(c.World)})";
@@ -275,18 +274,6 @@ public sealed class MainWindow : Window, IDisposable
         ImGui.SameLine();
         using (ImRaii.Disabled(view.Playing == null))
             if (ImGui.SmallButton("Copy \"ask me\"") && view.Playing is { } me) ImGui.SetClipboardText($"ask {me.Name} {me.World}");
-    }
-
-    /// <summary>Puts the draft on your own character through Honorific, to compare it with the preview. Remove before release.</summary>
-    private void DrawTryOnMe(TitleDesign title, string? problem)
-    {
-        ImGui.Spacing();
-        ImGui.Separator();
-        using (ImRaii.Disabled(problem != null || plugin.Honorific.State != HonorificState.Ready))
-            if (ImGui.Button("Try on me")) plugin.Loop.TryingOn = title;
-        ImGui.SameLine();
-        using (ImRaii.Disabled(plugin.Loop.TryingOn == null))
-            if (ImGui.Button("Take it off")) plugin.Loop.TryingOn = null;
     }
 
     public void Dispose() => preview.Dispose();

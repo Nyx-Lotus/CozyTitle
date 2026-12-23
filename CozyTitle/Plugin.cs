@@ -56,11 +56,7 @@ public sealed class Plugin : IDalamudPlugin
     }
 
     /// <summary>Takes off the title someone set for you. The Clear title button and the command both come here.</summary>
-    public void ClearTitle()
-    {
-        Loop.TryingOn = null;
-        GameLoop.Say(Client.Clear() ? "Title cleared." : "There's no title to clear.");
-    }
+    public void ClearTitle() => GameLoop.Say(Client.Clear() ? "Title cleared." : "There's no title to clear.");
 
     /// <summary>A world's name, from the game's own data.</summary>
     public static string WorldName(int world) =>

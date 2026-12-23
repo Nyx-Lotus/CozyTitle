@@ -49,8 +49,7 @@ instead of claiming they're tested.
   rest fresh. Preset colors are our own, tuned by eye.
 - Never edit Honorific's saved settings. Clear a title only while ours is the one showing.
 - The preview draws only inside our window, never over a character, and never calls Honorific.
-- `Try on me` (`DrawTryOnMe` in `MainWindow.cs`, `TryingOn` in `GameLoop.cs`) is for development. Remove it before the first
-  release. The Development section shows only for dev plugins and can stay.
+- The Development section in Settings shows only when the plugin is loaded as a dev plugin.
 - Never collect or send content IDs, account IDs or plugin lists.
 - User-facing text: plain, specific words.
 

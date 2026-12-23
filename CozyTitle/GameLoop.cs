@@ -31,8 +31,6 @@ public sealed class GameLoop : IDisposable
     public bool GaveUp => keeper.GaveUp;
     /// <summary>The last message, for the window to show as well.</summary>
     public (Notice Notice, long At)? LastNotice { get; private set; }
-    /// <summary>Development only: a title to show instead of the real one. Remove with "Try on me".</summary>
-    public TitleDesign? TryingOn { get; set; }
 
     public void TryAgain() => keeper.TryAgain();
 
@@ -46,7 +44,6 @@ public sealed class GameLoop : IDisposable
         {
             honorific.LoggedOut();
             keeper.Disturbed(Now);
-            TryingOn = null;
             client.SetCharacter(who);
         }
 
@@ -76,7 +73,7 @@ public sealed class GameLoop : IDisposable
 
     private void KeepTitleOn(ClientView view)
     {
-        var want = TryingOn != null ? new WantedTitle(-1, TryingOn) : view.Wanted;
+        var want = view.Wanted;
         var loaded = Plugin.Objects.LocalPlayer != null && !Plugin.Condition[ConditionFlag.BetweenAreas] && !Plugin.Condition[ConditionFlag.BetweenAreas51];
         var game = new GameNow(honorific.State == HonorificState.Ready, loaded, honorific.Applied != null);
         switch (keeper.Next(want, game, Now, () => honorific.IsShowing(want!.Title)))
@@ -85,7 +82,7 @@ public sealed class GameLoop : IDisposable
             case KeeperStep.Clear: honorific.Clear(); break;
         }
         // Only after Honorific really shows it, so "Delivered" on the other side is true.
-        if (TryingOn == null && keeper.IsOn && view.Title is { Shown: false } worn && client.TitleShown(worn.Sent.Revision) is { } title)
+        if (keeper.IsOn && view.Title is { Shown: false } worn && client.TitleShown(worn.Sent.Revision) is { } title)
             Say($"{title.FromName} set your title to 《{title.Title.Text}》. To take it off: /cozytitle clear");
     }
 

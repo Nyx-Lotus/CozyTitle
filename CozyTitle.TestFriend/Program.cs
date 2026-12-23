@@ -48,6 +48,7 @@ namespace CozyTitle.TestFriend
         private string? saidStatus, saidWearing, saidSend;
         private readonly HashSet<long> saidRequests = [];
         private readonly Dictionary<long, string> saidFriends = [];
+        private readonly HashSet<long> saidApproved = [];
 
         /// <summary>Starts over as this player. Each has their own saved file, so each is a separate install to the server.</summary>
         public void Be(PlayerId who)
@@ -58,6 +59,7 @@ namespace CozyTitle.TestFriend
             (saidStatus, saidWearing, saidSend, lastMet) = (null, null, null, null);
             saidRequests.Clear();
             saidFriends.Clear();
+            saidApproved.Clear();
             var file = Path.Combine("data", "test-friend", $"{who.Name} {who.World}.json");
             client = new TitleClient(new SavedFile(file));
             client.UseServer(server);
@@ -88,6 +90,11 @@ namespace CozyTitle.TestFriend
                     lastMet = new PlayerId(r.Name, r.World);
                     if (saidRequests.Add(r.Id)) Print($"{r.Name} (world {r.World}) asks to set your title. Type approve, decline or block.");
                 }
+                // From the server's own list, so this only shows once an "approve" has really arrived there.
+                var approved = view.State?.Approved ?? [];
+                saidApproved.IntersectWith(approved.Select(p => p.Id));
+                foreach (var p in approved)
+                    if (saidApproved.Add(p.Id)) Print($"{p.Name} may set your title now, for {p.Character ?? "all your characters"}.");
                 foreach (var f in view.State?.Friends ?? [])
                     if (saidFriends.GetValueOrDefault(f.PermissionId) != f.Status)
                     {
