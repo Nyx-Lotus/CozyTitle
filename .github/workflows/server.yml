@@ -1,0 +1,64 @@
+name: Server
+
+# Every push to main builds the server, runs the checks on Linux, and tries deploy/setup.sh on this throwaway machine.
+# When the <Version> in CozyTitle.Server.csproj has no release yet, it's published as server-v<Version>. Nothing reaches the
+# real server by itself: whoever runs it types "cozytitle update" there.
+#
+# These releases are marked as pre-releases, so GitHub never counts one as the repo's latest release. The plugin feed
+# depends on that.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: server
+  cancel-in-progress: false
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Run the checks
+        run: dotnet run --project CozyTitle.Checks -c Release
+
+      - name: Build and pack
+        id: pack
+        run: |
+          version=$(grep -oP '(?<=<Version>)[^<]+' CozyTitle.Server/CozyTitle.Server.csproj)
+          file="cozytitle-server-v$version.tar.gz"
+          dotnet publish CozyTitle.Server -c Release -r linux-x64 --self-contained false -p:UseAppHost=false -o out/server
+          echo "$version" > out/server/VERSION
+          tar --owner=root:0 --group=root:0 -czf "$file" -C out/server .
+          sha256sum "$file" | tee "$file.sha256"
+          echo "tag=server-v$version" >> "$GITHUB_OUTPUT"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+
+      - name: Try the install script
+        env:
+          FILE: ${{ steps.pack.outputs.file }}
+        run: |
+          gh release download -R caddyserver/caddy -p '*_linux_amd64.deb' -O /tmp/caddy.deb
+          sudo dpkg -i /tmp/caddy.deb
+          sudo CI=true bash deploy/test-setup.sh "$FILE"
+
+      - name: Release a new version
+        env:
+          TAG: ${{ steps.pack.outputs.tag }}
+          FILE: ${{ steps.pack.outputs.file }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG is already released."; exit 0; fi
+          gh release create "$TAG" "$FILE" "$FILE.sha256" --prerelease --target "$GITHUB_SHA" \
+            --title "CozyTitle server ${TAG#server-v}" --notes "The program that passes titles between players. The plugin doesn't need this download."
